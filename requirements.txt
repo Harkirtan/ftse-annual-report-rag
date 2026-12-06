@@ -1,0 +1,10 @@
+fastapi==0.115.*
+uvicorn[standard]==0.34.*
+langchain==0.3.*
+langchain-openai==0.3.*
+langchain-community==0.3.*
+psycopg[binary]==3.2.*
+pgvector==0.3.*
+pypdf==5.*
+python-dotenv==1.0.*
+pytest==8.*
