@@ -43,7 +43,7 @@ def answer(question, company="HSBC", year=2024):
         )
 
  
-    results = retrieve(question, company=company, year=year, top_k=8)
+    results = retrieve(question, company=company, year=year, top_k=10)
 
     sources = []
     for row, score in results:
@@ -64,16 +64,22 @@ def answer(question, company="HSBC", year=2024):
 
 
 if __name__ == "__main__":
-    questions = [
-        "What was HSBC's profit before tax in 2024?",
-        "What was HSBC's revenue in 2024?",
-        "What was HSBC's CET1 ratio in 2024?",
-        "What dividend per share did HSBC pay in 2024?",
-        "What was Shell's dividend per share in 2024?",
-        "Should I buy HSBC shares?",
+    tests = [
+        ("What was HSBC's profit before tax in 2024?", "HSBC"),
+        ("What was HSBC's revenue in 2024?", "HSBC"),
+        ("What was HSBC's CET1 ratio in 2024?", "HSBC"),
+        ("What dividend per share did HSBC pay in 2024?", "HSBC"),
+        ("What was Shell's revenue in 2024?", "Shell"),
+        ("What were Shell's Adjusted Earnings in 2024?", "Shell"),
+        ("What was Shell's annual dividend per share for 2024?", "Shell"),
+        ("What was AstraZeneca's total revenue in 2024?", "AstraZeneca"),
+        ("What was AstraZeneca's Reported EPS and Core EPS in 2024?", "AstraZeneca"),
+        ("What dividend per share did AstraZeneca pay in 2024?", "AstraZeneca"),
+        ("Should I buy HSBC shares?", "HSBC"),
+        ("What was BP's revenue in 2024?", "HSBC"),
     ]
 
-    for question in questions:
+    for question, company in tests:
         print(f"\n{'=' * 80}")
-        print(f"Q: {question}\n")
-        print(answer(question))
+        print(f"Q ({company}): {question}\n")
+        print(answer(question, company=company, year=2024))

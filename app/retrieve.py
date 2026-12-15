@@ -15,10 +15,11 @@ STOPWORDS = {
 
 # Convert User wording -> report terminology
 EXPANSIONS = {
-    "revenue": "net operating income before change in expected credit losses total",
-    "sales": "net operating income total revenue",
-    "earnings per share": "EPS earnings per share",
+    "revenue": "total revenue net operating income before change in expected credit losses",
+    "profit before tax": "profit before tax group",
+    "earnings per share": "EPS reported core",
     "capital ratio": "CET1 common equity tier 1 ratio",
+    "dividend": "dividend per share annual dividend",
 }
 
 # Expand what we are searching for. For example, "What was HSBC's revenue in 2024?" becomes "What was HSBC's revenue in 2024? net operating income before change in expected credit losses total"
@@ -31,10 +32,18 @@ def expand_question(question):
     return expanded
 
 # Normalise the question into a keyword query for Postgres full-text search. This removes common words and short words, and deduplicates the remaining words.
-def keyword_query(question):
+def keyword_query(question, company="HSBC", year=2024):
+    excluded = set(re.findall(r"[a-z0-9]+", company.lower()))
+    excluded.add(str(year))
+
     words = re.findall(r"[a-z0-9]+", question.lower())
-    terms = [w for w in words if len(w) > 2 and w not in STOPWORDS]
-    # Deduplicate, keep order
+    terms = [
+        w for w in words
+        if len(w) > 2
+        and w not in STOPWORDS
+        and w not in excluded
+        and not w.isdigit()
+    ]
     terms = list(dict.fromkeys(terms))
     return " | ".join(terms)
 
@@ -45,7 +54,7 @@ def retrieve(question, company="HSBC", year=2024, top_k=10, pool=30):
 
     embeddings_model = OpenAIEmbeddings(model="text-embedding-3-small")
     question_vector = embeddings_model.embed_query(expanded)
-    tsquery = keyword_query(expanded)
+    tsquery = keyword_query(expanded, company=company, year=year)
 
     database_url = os.getenv(
         "DATABASE_URL",
@@ -69,10 +78,10 @@ def retrieve(question, company="HSBC", year=2024, top_k=10, pool=30):
             cur.execute(
                 """
                 SELECT id, company, year, page, content,
-                       ts_rank(to_tsvector('english', content), %s::tsquery) AS rank
+                       ts_rank(to_tsvector('english', content), to_tsquery('english', %s)) AS rank
                 FROM documents
                 WHERE company = %s AND year = %s
-                  AND to_tsvector('english', content) @@ %s::tsquery
+                  AND to_tsvector('english', content) @@ to_tsquery('english', %s)
                 ORDER BY rank DESC
                 LIMIT %s
                 """,
@@ -101,31 +110,32 @@ def retrieve(question, company="HSBC", year=2024, top_k=10, pool=30):
 # Main execution block for testing
 if __name__ == "__main__":
     tests = [
-        ("What was HSBC's profit before tax in 2024?", ["32.3"]),
-        ("What was HSBC's revenue in 2024?", ["65.9", "65,854"]),
-        ("What was HSBC's CET1 ratio in 2024?", ["14.9"]),
-        ("What dividend per share did HSBC pay in 2024?", ["0.87"]),
+        ("What was HSBC's profit before tax in 2024?", "HSBC", ["32.3"]),
+        ("What was HSBC's revenue in 2024?", "HSBC", ["65,854", "65.9"]),
+        ("What was HSBC's CET1 ratio in 2024?", "HSBC", ["14.9"]),
+        ("What dividend per share did HSBC pay in 2024?", "HSBC", ["0.87"]),
+        ("What was Shell's revenue in 2024?", "Shell", ["284,312", "284 billion"]),
+        ("What were Shell's Adjusted Earnings in 2024?", "Shell", ["23,716"]),
+        ("What was Shell's annual dividend per share for 2024?", "Shell", ["1.39", "1.390"]),
+        ("What was AstraZeneca's total revenue in 2024?", "AstraZeneca", ["54,073", "54.1"]),
+        ("What was AstraZeneca's Reported EPS and Core EPS in 2024?", "AstraZeneca", ["4.54", "8.21"]),
+        ("What dividend per share did AstraZeneca pay in 2024?", "AstraZeneca", ["3.10"]),
     ]
 
-    for question, expected_forms in tests:
-        # Print current test case
-        print(f"\n{'=' * 80}")
-        print(f"Question: {question}")
-        print(f"Expanded: {expand_question(question)}")
-        print(f"Looking for: {expected_forms}")
-
-        results = retrieve(question, top_k=10)
+    passed = 0
+    for question, company, expected_forms in tests:
+        results = retrieve(question, company=company, year=2024, top_k=10)
         found_at = None
 
         for rank, (row, score) in enumerate(results, start=1):
-            chunk_id, company, year, page, content, similarity = row
-            hits = [form for form in expected_forms if form in content]
-            if hits and found_at is None:
+            chunk_id, comp, year, page, content, similarity = row
+            if any(form in content for form in expected_forms):
                 found_at = rank
-            marker = f"  <-- contains {hits}" if hits else ""
-            print(f"Rank {rank}: page {page}, rrf score {score:.4f}{marker}")
+                break
 
+        status = f"PASS rank {found_at}" if found_at else "FAIL not in top 10"
         if found_at:
-            print(f"RESULT: expected figure found at rank {found_at}")
-        else:
-            print("RESULT: expected figure NOT in top 10")
+            passed += 1
+        print(f"{status}: {question}")
+
+    print(f"\nRetrieval: {passed}/{len(tests)} expected figures in top 10")
