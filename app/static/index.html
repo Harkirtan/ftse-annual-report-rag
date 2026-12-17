@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FTSE Annual Report Assistant</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 760px;
+        margin: 40px auto;
+        padding: 0 20px;
+        line-height: 1.6;
+        color: #1a1a1a;
+        background: #fafafa;
+      }
+      h1 {
+        font-size: 1.6rem;
+        margin-bottom: 4px;
+      }
+      .sub {
+        color: #555;
+        margin-bottom: 24px;
+      }
+      textarea {
+        width: 100%;
+        padding: 12px;
+        font-size: 1rem;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+        box-sizing: border-box;
+        resize: vertical;
+        background: #ffffff;
+      }
+      button {
+        margin-top: 12px;
+        padding: 10px 24px;
+        font-size: 1rem;
+        border: none;
+        border-radius: 8px;
+        background: #1a1a1a;
+        color: #fff;
+        cursor: pointer;
+      }
+      button:disabled {
+        background: #999;
+        cursor: wait;
+      }
+      #answer {
+        margin-top: 20px;
+        padding: 20px;
+        background: #ffffff;
+        border: 1px solid #ddd;
+        border-left: 4px solid #1a1a1a;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        display: none;
+      }
+      #answer p {
+        margin: 8px 0;
+      }
+      #answer ul {
+        margin: 8px 0;
+        padding-left: 20px;
+      }
+      .examples {
+        margin: 24px 0 16px;
+      }
+      .examples-label {
+        color: #555;
+        font-size: 0.9rem;
+        margin: 0 0 4px;
+      }
+      .examples button {
+        background: #f0f0f0;
+        color: #1a1a1a;
+        padding: 6px 12px;
+        font-size: 0.85rem;
+        margin: 4px 4px 4px 0;
+      }
+      .footer {
+        margin-top: 32px;
+        color: #777;
+        font-size: 0.85rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>FTSE Annual Report Assistant</h1>
+    <p class="sub">
+      Ask about HSBC, Shell and AstraZeneca 2024 annual reports. Answers are
+      cited to company, year and page. Comparisons work too.
+    </p>
+
+    <textarea
+      id="question"
+      rows="3"
+      placeholder="e.g. Compare HSBC and Shell revenue in 2024"
+    ></textarea>
+    <br />
+    <button id="ask" onclick="ask()">Ask</button>
+
+    <div id="answer"></div>
+
+    <div class="examples">
+      <p class="examples-label">Try an example:</p>
+      <button onclick="setQuestion(this)">
+        What was HSBC's profit before tax in 2024?
+      </button>
+      <button onclick="setQuestion(this)">
+        Compare HSBC, Shell and AstraZeneca revenue in 2024
+      </button>
+      <button onclick="setQuestion(this)">
+        Which paid a higher dividend per share in 2024, Shell or AstraZeneca?
+      </button>
+      <button onclick="setQuestion(this)">
+        What was AstraZeneca's Reported EPS and Core EPS in 2024?
+      </button>
+    </div>
+
+    <p class="footer">
+      Educational only, not financial advice. Sources: HSBC, Shell and
+      AstraZeneca 2024 annual reports.
+    </p>
+
+    <script>
+      function setQuestion(btn) {
+        document.getElementById("question").value = btn.textContent.trim();
+        ask();
+      }
+
+      function renderAnswer(text) {
+        // Model output is untrusted: parse markdown, then sanitise HTML.
+        return DOMPurify.sanitize(marked.parse(text));
+      }
+
+      async function ask() {
+        const question = document.getElementById("question").value.trim();
+        const answerBox = document.getElementById("answer");
+        const askBtn = document.getElementById("ask");
+        if (!question) return;
+
+        askBtn.disabled = true;
+        askBtn.textContent = "Asking...";
+        answerBox.style.display = "block";
+        answerBox.textContent =
+          "Searching the reports... first request after idle can take up to a minute while the server wakes.";
+
+        try {
+          const res = await fetch("/ask", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question }),
+          });
+          const data = await res.json();
+          if (res.ok) {
+            answerBox.innerHTML = renderAnswer(data.answer);
+          } else {
+            answerBox.textContent = "Something went wrong. Please try again.";
+          }
+        } catch (e) {
+          answerBox.textContent =
+            "Could not reach the server. Please try again.";
+        } finally {
+          askBtn.disabled = false;
+          askBtn.textContent = "Ask";
+        }
+      }
+
+      document
+        .getElementById("question")
+        .addEventListener("keydown", function (e) {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            ask();
+          }
+        });
+    </script>
+  </body>
+</html>

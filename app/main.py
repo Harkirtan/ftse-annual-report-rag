@@ -1,10 +1,12 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
+from pathlib import Path
+from fastapi.responses import FileResponse
+ 
+from app.answer import answer
 
-try:
-    from app.answer import answer
-except ImportError:
-    from answer import answer
+
+STATIC_DIR = Path(__file__).parent / "static"
 
 app = FastAPI(title="ftse-annual-report-rag")
 
@@ -41,3 +43,7 @@ def ask(request: AskRequest):
 
     print(f"Generated answer: {result}")
     return {"answer": result, "question": question}
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC_DIR / "index.html")
